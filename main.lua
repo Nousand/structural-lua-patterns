@@ -1,6 +1,6 @@
 local tbl_cat, tbl_add = table.concat, table.insert
-local strf, str_cat = string.format, function(sep, ...) return tbl_cat({...}, sep or ' ') end
-local str_find, str_match, str_sub = string.find, string.match, string.sub
+local strf, str_cat = string.format, function(...) return tbl_cat({...}, sep or ' ') end
+local str_find, str_match, str_sub, str_gsub, str_gmatch = string.find, string.match, string.sub, string.gsub, string.gmatch
 
 local src = arg[1]
 local inp = io.stdin:read("*a")
@@ -76,7 +76,98 @@ while i <= #src and running do
     eat()
     i = i + 1
 end
+tbl_add(cmds, 'EOC')
 
+print("parse done")
 for _,item in ipairs(cmds) do
     print(item)
+end
+
+
+local dats = {--[[Initial buffer]]{1,#inp}}
+i = 1
+running = true
+while i <= #cmds and running do
+    local cmd = cmds[i]
+    local ntbl = {}
+    print(cmd)
+    if cmd == 'x' then
+        -- x/*here is op*/
+        local op = cmds[i+1]
+        for j = 1, #dats do
+            local x, y = dats[j][1], dats[j][2]
+            local buff = str_sub(inp, x, y)
+            local s, e, _ = str_find(buff, op)
+            while s do
+                print(s, e)
+                ntbl[#ntbl+1] = {x-1+s, x-1+e}
+                s, e, _ = str_find(buff, op, e+1)
+            end
+        end
+        i = i + 2
+    elseif cmd == 'y' then
+        local op = cmds[i+1]
+        for j = 1, #dats do
+            local x, y = dats[j][1], dats[j][2]
+            local buff = str_sub(inp, x, y)
+            local s, e, _ = str_find(buff, op)
+            local p = 1
+            while s do
+                print(s, e)
+                if s > p then
+                    ntbl[#ntbl+1] = {x-1+p, x-1+s-1}
+                end
+                p = e + 1
+                s, e, _ = str_find(buff, op, e+1)
+            end
+            if p <= #buff then -- Consume trailing string
+                ntbl[#ntbl+1] = {x-1+p, x-1+#buff}
+            end
+        end
+        i = i + 2
+    elseif cmd == 'g' then
+        local op = cmds[i+1]
+        for j = 1, #dats do
+            local x, y = dats[j][1], dats[j][2]
+            local buff = str_sub(inp, x, y)
+            local s = str_find(buff, op)
+            if s then ntbl[#ntbl+1] = dats[j] end
+        end
+        i = i + 2
+    elseif cmd == 'v' then
+        local op = cmds[i+1]
+        for j = 1, #dats do
+            local x, y = dats[j][1], dats[j][2]
+            local buff = str_sub(inp, x, y)
+            local s = str_find(buff, op)
+            if not s then ntbl[#ntbl+1] = dats[j] end
+        end
+        i = i + 2
+    elseif cmd == 'c' or cmd == 'd' then
+        -- d is just c with an empty string
+        local op if cmd == 'c' then op = cmds[i+1] else op = '' end
+        local len = #dats*2+1
+        local result = {[len]=str_sub(inp, dats[#dats][2]+1)} -- adds end first
+        for j = #dats, 1, -1 do
+            local x, y = dats[j][1], dats[j][2]
+            result[j*2] = op
+            if j > 1 then
+                result[j*2-1] = str_sub(inp, dats[j-1][2]+1, x-1)
+            end
+        end
+        result[1] = str_sub(inp, 1, dats[1][1])
+        ntbl = { table.concat(result) }
+    elseif cmd == 'p' then
+        for _,v in ipairs(dats) do
+            if type(v) == 'string' then print(v)
+            elseif type(v) == 'table' then print(str_sub(inp, v[1], v[2])) end
+        end
+    else
+        i = i + 1
+    end
+    dats = ntbl
+end
+
+for _,item in ipairs(dats) do
+    print(str_cat(item[1], item[2], str_sub(inp, item[1], item[2])))
 end
